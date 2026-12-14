@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Robot Navigation Challenge</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #eef2f7;
+        color: #17243a;
+        font:
+          16px system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1000px;
+        margin: 32px auto;
+        padding: 20px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 30px;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      .panel {
+        background: white;
+        border: 1px solid #dce3ec;
+        border-radius: 16px;
+        padding: 20px;
+      }
+      svg {
+        width: 100%;
+        max-width: 420px;
+        display: block;
+        margin: auto;
+      }
+      .option {
+        display: block;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        padding: 12px;
+        margin: 10px 0;
+        cursor: pointer;
+      }
+      .option:has(input:checked) {
+        border-color: #2563eb;
+        background: #eff6ff;
+      }
+      code {
+        font-size: 13px;
+        line-height: 1.8;
+        overflow-wrap: anywhere;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        border: 0;
+        border-radius: 8px;
+        background: #2563eb;
+        color: white;
+        padding: 10px 14px;
+        cursor: pointer;
+        margin: 4px 2px;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      button.secondary {
+        background: #e2e8f0;
+        color: #17243a;
+      }
+      .status {
+        padding: 12px;
+        background: #f1f5f9;
+        border-radius: 8px;
+        min-height: 64px;
+      }
+      .good {
+        color: #166534;
+      }
+      .bad {
+        color: #b91c1c;
+      }
+      li.active {
+        font-weight: bold;
+        color: #2563eb;
+      }
+      ol {
+        columns: 2;
+        font: 13px monospace;
+        padding-left: 24px;
+      }
+      .legend {
+        display: flex;
+        gap: 14px;
+        flex-wrap: wrap;
+        font-size: 13px;
+      }
+      .swatch {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+        margin-right: 4px;
+      }
+      @media (max-width: 720px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        main {
+          margin: 0;
+          padding: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p style="color: #52647d; font-weight: 600">
+        COMPUTER SCIENCE / ALGORITHMS
+      </p>
+      <h1>Robot Navigation Challenge</h1>
+      <p>
+        The robot starts at <strong>E1, facing up</strong>. Reach the green flag
+        at <strong>A5</strong> without entering a gray cell or leaving the grid.
+      </p>
+      <div class="layout">
+        <section class="panel">
+          <svg
+            id="board"
+            viewBox="0 0 300 300"
+            role="img"
+            aria-label="Five by five robot navigation grid"
+          ></svg>
+          <div class="legend">
+            <span><i class="swatch" style="background: #2563eb"></i>Robot</span
+            ><span
+              ><i class="swatch" style="background: #64748b"></i>Obstacle</span
+            ><span><i class="swatch" style="background: #16a34a"></i>Goal</span>
+          </div>
+          <p id="position"></p>
+          <div id="status" class="status" aria-live="polite">
+            Choose a route to begin.
+          </div>
+          <div>
+            <button id="back" class="secondary">Previous step</button
+            ><button id="next">Next step</button><button id="play">Play</button
+            ><button id="reset" class="secondary">Reset</button>
+          </div>
+          <p id="step"></p>
+        </section>
+        <section class="panel">
+          <h2>Choose the correct route</h2>
+          <p>
+            <b>MOVE</b> — advance one cell.<br /><b>TURN_LEFT / TURN_RIGHT</b> —
+            rotate 90 degrees without moving.
+          </p>
+          <div id="options"></div>
+          <button id="check" disabled>Test selected route</button>
+          <details>
+            <summary>Execution commands</summary>
+            <ol id="commands"></ol>
+          </details>
+          <details>
+            <summary>Teacher's solution</summary>
+            <p>
+              Option B. Turn right, move four times along row E, turn left, then
+              move four times up column 5.
+            </p>
+          </details>
+        </section>
+      </div>
+    </main>
+    <script>
+      const routes = [
+        [
+          "MOVE",
+          "MOVE",
+          "TURN_RIGHT",
+          "MOVE",
+          "MOVE",
+          "MOVE",
+          "MOVE",
+          "TURN_LEFT",
+          "MOVE",
+          "MOVE",
+        ],
+        [
+          "TURN_RIGHT",
+          "MOVE",
+          "MOVE",
+          "MOVE",
+          "MOVE",
+          "TURN_LEFT",
+          "MOVE",
+          "MOVE",
+          "MOVE",
+          "MOVE",
+        ],
+        [
+          "TURN_RIGHT",
+          "MOVE",
+          "TURN_LEFT",
+          "MOVE",
+          "MOVE",
+          "TURN_RIGHT",
+          "MOVE",
+          "MOVE",
+          "MOVE",
+          "TURN_LEFT",
+          "MOVE",
+          "MOVE",
+        ],
+        ["TURN_LEFT", "MOVE", "MOVE", "TURN_RIGHT", "MOVE", "MOVE"],
+      ];
+      const walls = [
+        [3, 0],
+        [2, 2],
+        [1, 2],
+        [3, 3],
+      ];
+      const $ = (id) => document.getElementById(id);
+      let selected = -1,
+        frames = [],
+        step = 0,
+        timer = null;
+      function simulate(route) {
+        let r = 4,
+          c = 0,
+          d = 0;
+        const result = [{ r, c, d, msg: "Starting position" }];
+        for (const cmd of route) {
+          if (cmd === "TURN_RIGHT") d = (d + 1) % 4;
+          else if (cmd === "TURN_LEFT") d = (d + 3) % 4;
+          else {
+            const nr = r + [-1, 0, 1, 0][d],
+              nc = c + [0, 1, 0, -1][d];
+            if (
+              nr < 0 ||
+              nr >= 5 ||
+              nc < 0 ||
+              nc >= 5 ||
+              walls.some((w) => w[0] === nr && w[1] === nc)
+            ) {
+              result.push({
+                r,
+                c,
+                d,
+                msg: "Blocked! The robot cannot move forward.",
+                bad: true,
+              });
+              break;
+            }
+            r = nr;
+            c = nc;
+          }
+          result.push({ r, c, d, msg: cmd });
+        }
+        return result;
+      }
+      function draw() {
+        const f = frames[step];
+        let svg = "";
+        for (let i = 0; i < 5; i++) {
+          svg += `<text x="${55 + i * 48}" y="20" text-anchor="middle" fill="#334155">${i + 1}</text><text x="15" y="${60 + i * 48}" text-anchor="middle" fill="#334155">${"ABCDE"[i]}</text>`;
+        }
+        for (let r = 0; r < 5; r++)
+          for (let c = 0; c < 5; c++) {
+            const wall = walls.some((w) => w[0] === r && w[1] === c);
+            svg += `<rect x="${31 + c * 48}" y="${31 + r * 48}" width="48" height="48" fill="${wall ? "#64748b" : "#f8fafc"}" stroke="#94a3b8"/>`;
+          }
+        svg +=
+          '<path d="M239 69 V39 H263 L255 47 L263 55 H239" fill="#22c55e" stroke="#15803d" stroke-width="3"/>';
+        svg += `<polyline points="${frames
+          .slice(0, step + 1)
+          .map((p) => `${55 + p.c * 48},${55 + p.r * 48}`)
+          .join(
+            " ",
+          )}" fill="none" stroke="#60a5fa" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(${55 + f.c * 48} ${55 + f.r * 48}) rotate(${f.d * 90})"><rect x="-17" y="-17" width="34" height="34" rx="8" fill="#2563eb"/><path d="M0 -12 L10 10 L0 5 L-10 10 Z" fill="white"/></g>`;
+        $("board").innerHTML = svg;
+        $("position").textContent =
+          `Position: ${"ABCDE"[f.r]}${f.c + 1} | Facing: ${["Up", "Right", "Down", "Left"][f.d]}`;
+        $("step").textContent = `Step ${step} / ${frames.length - 1}`;
+        const done = step === frames.length - 1 && step > 0;
+        const win = done && !f.bad && f.r === 0 && f.c === 4;
+        $("status").className =
+          "status " + (done ? (win ? "good" : "bad") : "");
+        $("status").textContent = done
+          ? win
+            ? "Correct! Destination reached."
+            : f.bad
+              ? f.msg
+              : "Incorrect route. Destination not reached."
+          : f.msg;
+        $("back").disabled = step === 0;
+        $("next").disabled = step >= frames.length - 1;
+        $("play").disabled = frames.length <= 1;
+        document
+          .querySelectorAll("#commands li")
+          .forEach((li, i) => li.classList.toggle("active", i === step - 1));
+      }
+      function stop() {
+        clearInterval(timer);
+        timer = null;
+        $("play").textContent = "Play";
+      }
+      function reset() {
+        stop();
+        frames = simulate([]);
+        step = 0;
+        $("commands").innerHTML = "";
+        draw();
+        $("status").textContent = "Choose a route and test it.";
+      }
+      function play() {
+        if (timer) {
+          stop();
+          return;
+        }
+        if (step === frames.length - 1) step = 0;
+        draw();
+        $("play").textContent = "Pause";
+        timer = setInterval(() => {
+          if (step < frames.length - 1) {
+            step++;
+            draw();
+          }
+          if (step === frames.length - 1) stop();
+        }, 600);
+      }
+      routes.forEach((route, i) => {
+        const label = document.createElement("label");
+        label.className = "option";
+        label.innerHTML = `<input type="radio" name="route" value="${i}"> <strong>${"ABCD"[i]}.</strong> <code>${route.join(" → ")}</code>`;
+        label.querySelector("input").addEventListener("change", () => {
+          selected = i;
+          reset();
+          $("check").disabled = false;
+        });
+        $("options").append(label);
+      });
+      $("check").onclick = () => {
+        stop();
+        frames = simulate(routes[selected]);
+        step = 0;
+        $("commands").innerHTML = routes[selected]
+          .map((c) => `<li>${c}</li>`)
+          .join("");
+        draw();
+      };
+      $("next").onclick = () => {
+        stop();
+        if (step < frames.length - 1) step++;
+        draw();
+      };
+      $("back").onclick = () => {
+        stop();
+        if (step > 0) step--;
+        draw();
+      };
+      $("play").onclick = play;
+      $("reset").onclick = () => {
+        reset();
+        selected = -1;
+        document
+          .querySelectorAll("input[name=route]")
+          .forEach((i) => (i.checked = false));
+        $("check").disabled = true;
+      };
+      reset();
+    </script>
+  </body>
+</html>
